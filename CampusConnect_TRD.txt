@@ -1,0 +1,247 @@
+CampusConnect
+Technical Requirements Document
+Vite + React  |  Firebase  |  Vercel  |  shadcn/ui  |  v1.0
+Vibe Coding Ready  -  AI Tool Optimised  -  $0/month Target
+?? 1. Document Overview
+
+AttributeValuePurposeTechnical blueprint for building CampusConnect using AI coding toolsPRD Versionv1.0 (CampusConnect PRD, all 12 sections)FrameworkVite + React 18 (SPA - no SSR needed)BackendFirebase (Auth, Firestore, Storage, Hosting)DeploymentVercel (GitHub auto-deploy)UI Libraryshadcn/ui + Tailwind CSS v3AuthFirebase Google Sign-In restricted to @university.edu domainCost Target$0/month on Firebase Spark + Vercel Free for first 1,000 usersAI ToolsClaude, Cursor, v0.dev, Bolt - all sections written for AI readabilitySolo BuilderYes - optimised for one developer, no DevOps complexity
+
+??? 2. System Architecture
+
+Architecture principle: thin client, Firebase-native backend. No custom API server. All data logic lives in Firestore Security Rules and Firebase SDK calls inside React hooks.
+
+Architecture Layers
+LayerTechnologyResponsibilityBrowser (Client)Vite + React SPAAll UI rendering, routing, state managementAuth LayerFirebase AuthenticationGoogle Sign-In, domain restriction, session tokensDatabaseCloud FirestoreAll app data - events, users, RSVPs, notifications, followsFile StorageFirebase StorageEvent banner images only (max 2MB per file)HostingVercel (primary) + Firebase HostingVercel serves the React SPA via GitHub CI/CDState ManagementZustand v4Global auth state + notification badge countData FetchingReact Query v5 (TanStack Query)Firestore query caching, background refresh, loading statesRealtimeFirestore onSnapshot listenersLive RSVP counts on event cards and detail pages
+Data Flow Diagram (Text)
+User Action  ?  React Component  ?  Zustand (local state update)  ?  Firebase SDK call  ?  Firestore write  ?  onSnapshot fires  ?  React Query cache invalidated  ?  UI re-renders
+Auth Flow: Browser  ?  Firebase Google Sign-In popup  ?  domain check (@university.edu)  ?  Firestore users collection (create/update doc)  ?  Zustand authStore (set user)  ?  React Router redirect to /home
+
+
+??? 3. Technology Stack
+
+Core Stack
+ComponentPurposeInstall CommandWhy This ChoiceVite 5Build tool + dev servernpm create vite@latestLightning fast HMR, AI tools know it wellReact 18UI frameworkIncluded with Vite React templateConcurrent features, widely understood by AIReact Router DOM v6Client-side routing + protected routesnpm i react-router-domStandard SPA routing, declarative guardsTailwind CSS v3Utility-first stylingnpm i tailwindcssAI generates Tailwind classes extremely wellshadcn/uiPre-built component librarynpx shadcn-ui@latest initTailwind-native, copy-paste components, AI-friendlyZustand v4Global state (auth + notifications)npm i zustandMinimal API, no boilerplate, AI writes it cleanlyTanStack Query v5Server state, caching, loading/error statesnpm i @tanstack/react-queryHandles all async Firestore calls with cachingdate-fns v3Date formatting and comparisonnpm i date-fnsLightweight, tree-shakeable, no moment.jsreact-hot-toastToast notifications (RSVP confirms, errors)npm i react-hot-toastSingle line to trigger, works with shadcnlucide-reactIcon set (consistent with shadcn/ui)npm i lucide-reactDefault icon set for shadcn, 1000+ iconsrechartsAdmin analytics charts (events/month, category)npm i rechartsReact-native charts, minimal config neededclsx + tailwind-mergeConditional className utilitynpm i clsx tailwind-mergeRequired by shadcn/ui - cn() utility helper
+Firebase Stack
+ServiceSetupNotesfirebase (SDK v10)npm i firebaseModular SDK - tree-shakeable, works with ViteFirebase AuthenticationFirebase Console - enableGoogle provider, restrict to @university.edu domainCloud FirestoreFirebase Console - enableNoSQL real-time database, generous free tierFirebase StorageFirebase Console - enableBanner image uploads, 5GB free on Spark planFirebase Hostingnpm i -g firebase-toolsOptional fallback if Vercel has issues
+Dev Tooling
+ToolInstallPurposeESLint + Prettiernpm i eslint prettier eslint-plugin-reactCode quality - AI tools respect existing ESLint rulesHusky + lint-stagednpm i husky lint-stagedPre-commit hooks - prevent broken code commitsVercel CLInpm i -g vercelLocal preview of production build before deploy.env.localVite built-inAll Firebase config keys stored here, never committed
+
+??? 4. Database Schema
+
+All collections live in Cloud Firestore. Use the exact field names below - AI tools will reference these verbatim when writing Firestore queries.
+
+Collection: users
+Document ID = Firebase Auth UID (uid). Created on first login via onAuthStateChanged.
+
+Field NameTypeRequiredIndexedNotesuidstringYesYesFirebase Auth UID - also the document IDdisplayNamestringYesNoFull name from Google profileemailstringYesYesMust end in @university.eduphotoURLstringNoNoGoogle profile avatar URLstudentIdstringYesYesEntered during onboardingcoursestringYesNoe.g. B.Tech Computer ScienceyearnumberYesNo1 | 2 | 3 | 4departmentstringYesYese.g. Engineering, CommercerolestringYesYes'student' | 'coordinator' | 'admin'createdAttimestampYesYesFirestore serverTimestamp()onboardedbooleanYesNofalse until profile form submittedfollowingCountnumberNoNoDenormalised count - increment on followfollowerCountnumberNoNoDenormalised count - increment on follow
+Collection: events
+Document ID = auto-generated Firestore ID. Query always filtered by status != 'deleted'.
+
+Field NameTypeRequiredIndexedNoteseventIdstringYesYesAuto-generated Firestore doc ID - stored as field tootitlestringYesNoMax 100 charactersdescriptionstringYesNoRich text stored as plain string, max 2000 charscategorystringYesYes'Technical'|'Cultural'|'Sports'|'Placement'|'Workshop'|'Other'eventDatetimestampYesYesFirestore Timestamp - used for sorting and filteringeventTimestringYesNoDisplay string e.g. '3:00 PM'venuestringYesNoFree text venue namemapsUrlstringNoNoOptional Google Maps URLbannerUrlstringNoNoFirebase Storage download URLbannerPathstringNoNoFirebase Storage path for deletionorganizerIdstringYesYesUID of creator - ref to users docorganizerNamestringYesNoDenormalised - displayName of creatorstatusstringYesYes'upcoming' | 'past' | 'deleted'rsvpCountnumberYesNoDenormalised - increment/decrement on RSVPcreatedAttimestampYesYesFirestore serverTimestamp()updatedAttimestampYesNoUpdated on every edit
+Collection: rsvps
+Document ID = {userId}_{eventId} (composite key prevents duplicate RSVPs without a query).
+
+Field NameTypeRequiredIndexedNotesrsvpIdstringYesNoComposite: userId + '_' + eventIduserIdstringYesYesUID of studenteventIdstringYesYesFirestore event document IDstatusstringYesYes'going' | 'cancelled'timestamptimestampYesYesFirestore serverTimestamp()
+Collection: notifications
+One document per notification per user. Query: where userId == currentUser AND read == false.
+
+Field NameTypeRequiredIndexedNotesnotifIdstringYesNoAuto-generated Firestore doc IDuserIdstringYesYesRecipient UIDmessagestringYesNoe.g. 'New event posted: Tech Fest 2024'eventIdstringNoNoRelated event ID - used for navigation on clicktypestringYesNo'new_event' | 'event_update' | 'reminder'readbooleanYesYesfalse = unread; true = readtimestamptimestampYesYesFirestore serverTimestamp()
+Collection: follows
+Document ID = {followerId}_{followeeId} (composite key prevents duplicate follows).
+
+Field NameTypeRequiredIndexedNotesfollowIdstringYesNoComposite: followerId + '_' + followeeIdfollowerIdstringYesYesUID of the user who is followingfolloweeIdstringYesYesUID of the user being followedtimestamptimestampYesNoFirestore serverTimestamp()
+Firestore Indexes Required
+Create these composite indexes in Firebase Console > Firestore > Indexes before testing queries.
+
+Composite IndexUsed Byevents: status ASC + eventDate ASCHome page upcoming events feed (default sort)events: category ASC + eventDate ASCHome page category filter + date sortevents: organizerId ASC + createdAt DESCCoordinator dashboard - my events tablersvps: userId ASC + status ASCMy Events page - RSVPs where status = 'going'rsvps: eventId ASC + status ASCEvent detail page - RSVP count + admin listnotifications: userId ASC + read ASC + timestamp DESCNotification panel - unread firstfollows: followerId ASC + timestamp DESCFriends feed - who am I following?follows: followeeId ASCProfile page - who follows me?
+
+?? 5. API Design
+
+No custom REST API. All 'API' functions are Firebase SDK calls wrapped in reusable async functions inside /src/lib/firebase/. AI tools should generate these as standalone exported async functions.
+
+Auth Functions - /src/lib/firebase/auth.js
+FunctionPurposeInputOutput / BehavioursignInWithGoogle()Trigger Google Sign-In popup, validate email domainNoneReturns: { user, isNewUser } | throws Error('invalid-domain') if not @university.edusignOut()Clear Firebase session + Zustand auth stateNoneReturns: void - redirect to / handled by calleronAuthStateChanged(cb)Subscribe to auth state - called in App.jsx oncecallback: (user | null) => voidReturns: unsubscribe function
+User Functions - /src/lib/firebase/users.js
+FunctionPurposeInputOutput / BehaviourcreateUserProfile(uid, data)Create user doc in /users on first loginuid: string, data: { displayName, email, photoURL }Returns: void - sets onboarded: false, role: 'student'updateUserProfile(uid, data)Save onboarding form datauid: string, data: { studentId, course, year, department }Returns: void - sets onboarded: truegetUserProfile(uid)Fetch single user documentuid: stringReturns: User object | nullsearchUsers(query)Search users by displayName prefix (for follow feature)query: string (min 2 chars)Returns: User[] - max 10 resultsupdateUserRole(uid, role)Admin only - change user roleuid: string, role: 'student'|'coordinator'|'admin'Returns: void - protected by Firestore Security Rule
+Event Functions - /src/lib/firebase/events.js
+FunctionPurposeInputOutput / BehaviourgetUpcomingEvents(filters)Paginated query - upcoming events, optional category filterfilters: { category?, limitCount = 20, lastDoc? }Returns: { events: Event[], lastDoc } - use lastDoc for paginationgetPastEvents(limitCount)Query past events archive - status = 'past'limitCount: number = 20Returns: Event[]getEventById(eventId)Single event fetch for detail pageeventId: stringReturns: Event | nullgetEventsByOrganizer(uid)Coordinator dashboard - all events by creatoruid: stringReturns: Event[] sorted createdAt DESCcreateEvent(data)Write new event to Firestore + optional image uploaddata: EventFormData + optional bannerFile: FileReturns: eventId stringupdateEvent(eventId, data)Edit existing event fieldseventId: string, data: Partial<EventFormData>Returns: void - also updates updatedAt timestampdeleteEvent(eventId)Soft delete - set status = 'deleted'eventId: stringReturns: void - event hidden from students but kept in DBsubscribeToEventCount(eventId, cb)Real-time listener on rsvpCount fieldeventId: string, cb: (count: number) => voidReturns: unsubscribe function - call on component unmount
+RSVP Functions - /src/lib/firebase/rsvps.js
+FunctionPurposeInputOutput / BehaviourtoggleRsvp(userId, eventId)Atomic RSVP toggle - going ? cancelleduserId: string, eventId: stringReturns: 'going' | 'cancelled' - runs Firestore transaction to update rsvpCountgetUserRsvpStatus(userId, eventId)Check if user has RSVPed to a specific eventuserId: string, eventId: stringReturns: 'going' | 'cancelled' | nullgetUserRsvpedEvents(userId)Fetch all events user has status = 'going'userId: stringReturns: Event[] for My Events pagegetEventRsvpList(eventId)Admin/Coordinator - list of all 'going' userseventId: stringReturns: User[] with rsvp timestampgetFriendsRsvps(followeeIds)Activity feed - RSVPs from followed usersfolloweeIds: string[] (max 10 - Firestore 'in' limit)Returns: { rsvp, event, user }[] sorted timestamp DESC
+Notification Functions - /src/lib/firebase/notifications.js
+FunctionPurposeInputOutput / BehavioursubscribeToUnreadCount(userId, cb)Real-time unread count for bell badgeuserId: string, cb: (count: number) => voidReturns: unsubscribe functiongetNotifications(userId)Fetch all notifications newest firstuserId: stringReturns: Notification[] max 50markAsRead(notifId)Mark single notification as readnotifId: stringReturns: voidmarkAllAsRead(userId)Batch update - set all read = trueuserId: stringReturns: void - uses Firestore batch writecreateNotification(data)Internal - called from createEvent/updateEventdata: { userId, message, eventId, type }Returns: void - called server-side via callable Cloud Function (optional) or client-side for MVP
+Follow Functions - /src/lib/firebase/follows.js
+FunctionPurposeInputOutput / BehaviourfollowUser(followerId, followeeId)Create follow relationshipfollowerId: string, followeeId: stringReturns: void - also increments followingCount + followerCount via batch writeunfollowUser(followerId, followeeId)Delete follow documentfollowerId: string, followeeId: stringReturns: void - also decrements countsgetFollowing(userId)Get list of UIDs that userId followsuserId: stringReturns: string[] of followeeIdsisFollowing(followerId, followeeId)Check follow status for follow button statefollowerId: string, followeeId: stringReturns: boolean
+
+?? 6. Security & Rate Limiting
+
+Firestore Security Rules
+Paste these exact rules into Firebase Console > Firestore > Rules. They enforce role-based access at the database level - no backend server needed.
+
+Rule TargetFirestore Security Ruleusers - read own docallow read: if request.auth.uid == userIdusers - read others (for search/follow)allow read: if request.auth != nullusers - write own profileallow write: if request.auth.uid == userIdusers - write role fieldallow update: if get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'admin'events - read (all authenticated)allow read: if request.auth != nullevents - createallow create: if role == 'coordinator' || role == 'admin'events - update/delete ownallow update, delete: if resource.data.organizerId == request.auth.uid || role == 'admin'rsvps - read/write ownallow read, write: if request.auth.uid == resource.data.userIdnotifications - read ownallow read: if request.auth.uid == resource.data.userIdnotifications - writeallow write: if request.auth != null (coordinator/admin creates for others)follows - read (all auth)allow read: if request.auth != nullfollows - write ownallow write: if request.auth.uid == resource.data.followerId
+Google Sign-In Domain Restriction
+• In Firebase Auth callback: check user.email.endsWith('@university.edu') immediately after signInWithPopup()
+• If check fails: call auth.signOut() immediately, then throw Error with message 'Please sign in with your university email'
+• Replace @university.edu with the actual institution domain before deploy
+• Fallback: also set allowed domains in Google Cloud Console > OAuth consent screen > Authorized domains
+
+Rate Limiting Strategy (Free Tier)
+AreaStrategyFirestore reads - home pagePaginate at 20 events per load. Use React Query cache (staleTime: 5 minutes) - same data not re-fetched within 5 min windowFirestore onSnapshotUse only 2 real-time listeners per page maximum: (1) RSVP count on event detail, (2) unread notification count in navbarImage uploadsClient-side validation: reject files > 2MB and non-image MIME types before upload to Firebase StorageNotification creationBatch-create notifications using Firestore batch.commit() - max 500 writes per batchFriends feed queryFirestore 'in' query limited to 10 followee IDs. If user follows >10 people, paginate followeeIds in chunks of 10Search usersDebounce input 400ms before firing Firestore query. Min 2 characters requiredAdmin user listPaginate at 50 users per page using Firestore startAfter cursor
+Environment Variables (.env.local)
+Never commit .env.local to GitHub. Add .env.local to .gitignore before first commit. Vite exposes vars prefixed with VITE_ to the client bundle.
+
+Variable NameValue / DescriptionVITE_FIREBASE_API_KEYFirebase project API keyVITE_FIREBASE_AUTH_DOMAINprojectid.firebaseapp.comVITE_FIREBASE_PROJECT_IDFirebase project IDVITE_FIREBASE_STORAGE_BUCKETprojectid.appspot.comVITE_FIREBASE_MESSAGING_SENDER_IDFirebase messaging sender IDVITE_FIREBASE_APP_IDFirebase app IDVITE_UNIVERSITY_DOMAIN@university.edu - swap for real domain
+
+?? 7. AI Integration
+
+CampusConnect v1 does NOT use external AI APIs (OpenAI, Gemini, etc.) - no AI budget needed. All 'smart' features use deterministic Firestore queries. This section documents how AI CODING tools should interact with the codebase.
+
+AI Coding Tool Instructions
+ContextInstruction for AI ToolsCursor / Claude contextPoint AI at /src/lib/firebase/ first - all Firestore functions live here. Always provide the schema section of this TRD as context.Component generationUse v0.dev to generate shadcn/ui components. Paste the exact field names from Section 4 into the prompt.Firestore queriesWhen asking AI to write a query, always specify: collection name, exact field names, filter conditions, sort order, and limit.Security rulesDo not ask AI to generate Security Rules from scratch. Use the rules in Section 6 verbatim - only ask AI to help debug specific rule issues.State managementZustand store files live in /src/stores/. authStore.js holds user + role. notifStore.js holds unreadCount. AI should read these before writing components that depend on auth.React Query keysQuery keys follow pattern: ['collection', id?, filter?]. Example: ['events', 'upcoming', {category: 'Technical'}]. AI should match this pattern.
+
+?? 8. Deployment Strategy
+
+One-Time Setup Steps
+1. Create Firebase project at console.firebase.google.com - enable Blaze plan if Storage needed, else Spark is fine
+2. Enable Firebase Authentication - add Google provider - set authorized domains
+3. Enable Cloud Firestore - start in test mode, then apply Security Rules from Section 6
+4. Enable Firebase Storage - default bucket, set Storage rules to require authentication
+5. Create Vite + React app: npm create vite@latest campusconnect -- --template react
+6. Install all packages from Section 3 tech stack
+7. Run: npx shadcn-ui@latest init - choose Tailwind CSS, pick a base style (Default or Slate)
+8. Create .env.local with all variables from Section 6 - add to .gitignore
+9. Push repo to GitHub (github.com - new repository, push existing code)
+10. Connect GitHub repo to Vercel - vercel.com - Import Project - add all VITE_ env vars in Vercel dashboard
+11. Create all Firestore composite indexes from Section 4 before testing queries
+12. Test Google Sign-In with a @university.edu email and a non-university email to verify domain block
+
+Ongoing Deploy Workflow (CI/CD)
+13. Develop locally - npm run dev - test all changes
+14. git add . && git commit -m 'feat: description'
+15. git push origin main
+16. Vercel auto-detects push - builds and deploys in ~60 seconds
+17. Preview deployment URL generated for each commit - share for review
+18. Production URL auto-updated on main branch push
+
+Environment Promotion
+EnvironmentDetailsLocal devnpm run dev - Vite dev server at localhost:5173 - uses .env.localPreviewEvery GitHub PR gets a Vercel preview URL automatically - use for testingProductiongithub.com main branch push ? Vercel auto-deploy ? campusconnect.vercel.appCustom domainVercel Dashboard > Project > Domains - add campusconnect.youruniversity.edu
+
+?? 9. Performance Requirements
+
+MetricTargetInitial page load (FCP)< 2.0 seconds on 4G campus WiFi (25 Mbps)Time to interactive< 3.0 seconds - React Query shows skeleton loaders during data fetchEvent card grid render20 cards rendered in < 300ms - use React.memo on EventCard componentRSVP toggle responseOptimistic UI update in < 50ms - show new state immediately, rollback on Firestore errorNotification badge update< 1 second from Firestore write to badge increment (onSnapshot)Image upload feedbackProgress indicator shown - Firebase Storage upload progress callbackFirestore reads per page loadHome page: max 25 reads (20 events + 5 metadata). Detail page: max 5 readsBundle size target< 500KB gzipped - Vite tree-shaking + shadcn copy-paste (no full library import)Lighthouse score targetPerformance > 85, Accessibility > 90, Best Practices > 95
+Slow WiFi Optimisation Strategies
+• React Query staleTime: set to 5 minutes for event lists - data not re-fetched unless stale
+• Event image lazy loading: use loading='lazy' on all banner img tags
+• Firestore pagination: never load more than 20 documents at once - implement Load More button
+• Limit onSnapshot listeners: max 2 active real-time listeners per page - all other data uses one-time getDocs()
+• shadcn/ui components: import individually (not from index barrel) to keep bundle lean
+• Vite code splitting: lazy-load /dashboard, /admin routes using React.lazy() - students never download coordinator code
+
+
+?? 10. Cost Estimate
+
+Firebase Spark Plan - Free Tier Limits
+ResourceFree Tier LimitFirestore reads50,000 per day free - sufficient for ~1,000 active users at typical usageFirestore writes20,000 per day free - RSVP toggles + notifications fit comfortablyFirestore storage1 GB free - text data only, well within limit for v1Firebase Storage5 GB stored + 1 GB/day download free - banner images at 2MB maxFirebase AuthUnlimited Google Sign-Ins - free foreverFirebase Hosting10 GB storage + 360 MB/day free - use Vercel instead, this is a fallback
+Vercel Free Tier Limits
+ResourceFree Tier LimitBandwidth100 GB/month free - a React SPA is tiny, no concern for v1DeploymentsUnlimited - every git push triggers a deployPreview URLsUnlimited preview deployments per PRCustom domain1 free custom domain on Hobby planServerless functionsNot needed - no API routes, pure client-side SPA
+Estimated Monthly Cost by User Scale
+ScaleEst. Firestore ReadsEst. CostNotes100 users~5,000 reads/day$0/monthComfortably within all free tiers500 users~25,000 reads/day$0/monthApproaching but within Spark limit - monitor1,000 users~45,000 reads/day$0/monthNear Spark limit - optimise queries or upgrade2,000 users~90,000 reads/day~$3/monthUpgrade to Blaze pay-as-you-go - ~$0.06/100k reads above free tier5,000 users~200,000 reads/day~$9/monthStill very affordable - Blaze pricing kicks in above free tier only10,000 users~400,000 reads/day~$18/monthScale confidently - Firebase pricing is gradual
+Cost target achieved: $0/month for first 1,000 users as specified. Upgrade to Firebase Blaze (pay-as-you-go) only when consistently exceeding 50,000 reads/day.
+
+
+?? 11. Development Checklist
+
+Follow phases in order. Do not start Phase 2 until all Phase 1 items pass manual testing.
+
+Phase 1 - Project Foundation
+• Scaffold: npm create vite@latest campusconnect -- --template react
+• Install all packages from Section 3 tech stack table
+• Run: npx shadcn-ui@latest init (choose Slate theme, CSS variables: yes)
+• Create Firebase project - enable Auth (Google), Firestore, Storage
+• Add .env.local with all VITE_ variables - add .env.local to .gitignore
+• Create /src/lib/firebase/config.js - initialize Firebase app
+• Create Zustand authStore.js - fields: user, role, loading, setUser, clearUser
+• Create ProtectedRoute component - redirect to / if not authenticated
+• Set up React Router v6 in App.jsx - define all 13 routes from PRD Section 5
+• Push to GitHub - connect to Vercel - verify auto-deploy works
+• Test: visit Vercel URL - blank page with no console errors = Phase 1 complete
+
+Phase 2 - Authentication & Onboarding
+• Build LandingPage.jsx - logo, tagline, 'Sign in with Google' button (shadcn Button)
+• Build signInWithGoogle() in auth.js - include @university.edu domain check
+• Build onAuthStateChanged listener in App.jsx - populate Zustand authStore
+• Build OnboardingPage.jsx - form: studentId, course, year, department (shadcn Form + Input + Select)
+• Build createUserProfile() and updateUserProfile() in users.js
+• Logic: after sign-in, check onboarded field - route to /onboarding if false, /home if true
+• Test with @university.edu email - complete onboarding - verify Firestore user doc created
+• Test with non-university email - verify sign-in blocked with error toast
+
+Phase 3 - Event Discovery (Core Student Flow)
+• Build getUpcomingEvents() and getPastEvents() in events.js
+• Create all Firestore composite indexes from Section 4
+• Build EventCard component - title, date, venue, category badge, rsvpCount, RSVP button (shadcn Card + Badge + Button)
+• Build HomePage.jsx - event grid (CSS Grid: 3 columns desktop, 1 mobile), filter bar, search bar, tab toggle
+• Implement client-side search and category filter (no Firestore query - filter cached React Query data)
+• Build skeleton loader - 6 EventCard skeletons using shadcn Skeleton component
+• Build empty state component - illustration + message
+• Build EventDetailPage.jsx - all fields from Section 4 events schema, friends attending avatars, share button
+• Build getEventById() in events.js + subscribeToEventCount() real-time listener
+• Test: events load, filter works, detail page renders, RSVP count updates in real-time
+
+Phase 4 - RSVP System
+• Build toggleRsvp() in rsvps.js - use Firestore transaction to atomically toggle status + update rsvpCount
+• Implement optimistic UI on RSVP button - update local state immediately, rollback on error
+• Build getUserRsvpStatus() - used to show correct button state on page load
+• Build MyEventsPage.jsx - list of events where user RSVP status = 'going'
+• Build getUserRsvpedEvents() in rsvps.js
+• Test: RSVP toggle works, count updates, My Events shows correct list, rollback works on error
+
+Phase 5 - Social & Notifications
+• Build followUser(), unfollowUser(), getFollowing(), isFollowing() in follows.js
+• Build UserProfilePage.jsx - avatar, name, course, year, follow/unfollow button, events by user
+• Build FriendsPage.jsx - activity feed using getFriendsRsvps()
+• Build subscribeToUnreadCount() real-time listener - update Zustand notifStore
+• Build notification bell icon in Navbar - shows unread badge count from notifStore
+• Build NotificationPanel.jsx - slide-in panel (shadcn Sheet), list of notifications, mark all read button
+• Build getNotifications(), markAsRead(), markAllAsRead() in notifications.js
+• Build createNotification() - call from createEvent() and updateEvent() to notify relevant users
+• Test: follow a user, see their RSVP in feed, receive notification on new event, mark as read
+
+Phase 6 - Coordinator Dashboard
+• Build DashboardPage.jsx - gated to role = coordinator | admin
+• Build event management table using shadcn Table - columns: title, date, category, rsvpCount, status, actions
+• Build CreateEventPage.jsx - all form fields from events schema (shadcn Form + DatePicker + Textarea + Select)
+• Build image upload to Firebase Storage with 2MB validation + progress indicator
+• Build UpdateEventPage.jsx - pre-filled form, same validation as create
+• Build delete confirmation modal (shadcn AlertDialog) - soft delete only
+• Build RsvpListModal.jsx - shadcn Dialog with table of attending students
+• Build getEventRsvpList() in rsvps.js
+• Test: create event ? appears on /home ? edit ? delete ? RSVP list shows test students
+
+Phase 7 - Admin Dashboard
+• Build AdminPage.jsx - gated to role = admin only
+• Build stats cards: total events, total students, total RSVPs this month, most popular event (4x shadcn Card)
+• Build user management table with role upgrade buttons - updateUserRole() in users.js
+• Build BarChart (Recharts) - events posted per month
+• Build PieChart (Recharts) - events by category
+• Apply Firestore Security Rules from Section 6 - test all role restrictions
+• Test: admin can upgrade user role, charts render with real data, non-admin cannot access /admin
+
+Phase 8 - Polish & Launch
+• Responsive audit: test all pages at 375px, 768px, 1280px using Chrome DevTools
+• Error boundary: wrap router in React ErrorBoundary component - catch unhandled promise rejections
+• 404 page: build NotFoundPage.jsx - shown for invalid routes
+• Replace all hardcoded @university.edu with VITE_UNIVERSITY_DOMAIN env variable
+• Run Lighthouse audit - fix any Performance or Accessibility issues below target
+• Run Firebase Security Rules audit - test with Firebase Rules Simulator
+• Create 3 test accounts: 1 student, 1 coordinator, 1 admin - run all 5 user flows from PRD Section 6
+• Deploy to Vercel - share beta URL with 5-10 test users - gather feedback
+
+
+?? 12. Technical Success Criteria
+
+Ship when all rows in this table show PASS. Each criterion must be verified manually by running the exact test described.
+
+Test CaseHow to TestExpected ResultAreaAuth domain blockAttempt sign-in with @gmail.comSign-in rejected with error toastAuth / SecurityAuth domain allowSign-in with @university.eduSuccessful sign-in + redirect to /onboardingAuthOnboarding gateSign in, skip onboarding, navigate to /homeRedirected back to /onboardingRoutingEvents loadOpen /home on slow throttled connectionSkeleton loaders shown, events appear in < 3sPerformanceCategory filterSelect 'Technical' filter on /homeOnly Technical events shown, no Firestore re-fetchClient-side filterRSVP optimistic UIClick RSVP on event detail pageButton changes to 'Cancel RSVP' in < 50msRSVP / UXRSVP count real-timeRSVP on one tab, watch count on another tabCount increments within 1 second on second tabFirestore onSnapshotMy Events accuracyRSVP to 3 events, open /my-eventsExactly 3 events listed, all with status 'going'RSVP queryCoordinator role gateLog in as student, navigate to /dashboardRedirected to /home with 'Access denied' toastRole-based routingCreate eventAs coordinator, create event with imageEvent appears on /home within 2 secondsEvent creationSoft deleteAs coordinator, delete an eventEvent gone from /home, still in Firestore with status 'deleted'Soft deleteFollow & friends feedFollow user B as user A, user B RSVPs an eventEvent appears in user A's /friends feedSocial / followsNotification bellAs coordinator, create new event targeting studentStudent's bell badge increments by 1NotificationsAdmin role upgradeAs admin, upgrade student to coordinatorUser can now access /dashboard on next page loadAdmin / rolesFirestore Security RulesAttempt to write to events as student via consoleWrite rejected with permission-denied errorSecurityBundle sizeRun: npm run build - check dist folderdist/assets/*.js total < 500KB gzippedPerformanceMobile responsiveOpen /home on iPhone SE (375px) in Chrome DevToolsEvent cards in 1 column, no horizontal scrollResponsive designNon-university email blockAttempt sign-in with personal emailFirebase signOut() called, error toast shownDomain restriction
+
+CampusConnect TRD v1.0  -  Vibe Coding Ready
+Stack: Vite + React 18  |  Firebase  |  Vercel  |  shadcn/ui  |  Zustand  |  TanStack Query

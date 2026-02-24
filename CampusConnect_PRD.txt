@@ -1,0 +1,264 @@
+CampusConnect
+Product Requirements Document
+Campus Event Management Platform  |  v1.0  |  2024
+React + Firebase  |  Single Campus  |  Web Only  |  Free Tier
+?? 1. Project Overview
+
+Product NameCampusConnect
+TypeWeb-based campus event management platform
+Versionv1.0 - MVP
+StackReact (Frontend) + Firebase (Auth, Firestore, Hosting)
+HostingFirebase Hosting - Free Tier (Spark Plan)
+ScopeSingle campus, web only, no mobile app
+TimelineNo hard deadline - ship when solid
+AuthorSolo developer
+CampusConnect solves one critical problem: students miss important campus events because announcements are scattered across WhatsApp groups, Instagram stories, notice boards, and email chains. This platform creates one authoritative source of truth - a clean, centralized hub where every campus event is discoverable, registerable, and trackable.
+
+?? 2. Product Vision
+
+"The single source of truth for every campus event - where no student misses out and no organizer posts to an empty room."
+
+Problem We Are Solving
+• Students miss events because information lives across 5+ disconnected platforms
+• Event organizers get low turnout because discovery is broken
+• Admins have no structured way to track registration or engagement
+
+Value Proposition
+• Students get one clean dashboard of every upcoming event on campus - filterable, searchable, RSVP-able. For students:
+• Club coordinators and admins get a dedicated event creation dashboard with real-time RSVP tracking. For organizers:
+• Campus leadership gets event analytics and an archive of all past events. For the institution:
+
+?? 3. Target Users
+
+Primary User - Undergraduate Student
+AttributeDetailAge Range18-22 yearsBehaviorDiscovers events via WhatsApp, Instagram, notice boardsPain PointMisses events due to scattered & inconsistent announcementsGoalFind and register for relevant campus events in one placeDeviceLaptop or mobile browser (web only, no app)Tech LevelComfortable with Google login, basic web apps
+Secondary Users (Supported in v1)
+User TypeRole in PlatformPostgraduate StudentsSame as undergrads - can browse and RSVP to eventsClub CoordinatorsCan create and manage their club's events via dashboardPlacement Cell MembersCan post placement-related events and workshopsFaculty (Admin role)Limited admin access to create/manage official eventsEvent OrganizersCan post and track any campus event with RSVP data
+User Roles & Permissions
+RolePermissionsCan Create Events?StudentBrowse events, RSVP Yes/No, view friends' activity, see notifications, view past eventsNo - cannot create eventsCoordinatorAll Student permissions + create/edit/delete own events + view RSVP list for own eventsYes - club events onlyAdminAll Coordinator permissions + manage all events + manage users + view platform analyticsYes - full platform
+? 4. Core Features
+
+Feature 1 - University SSO Authentication
+• Login method: University SSO using institutional email domain (e.g., @university.edu)
+• If institutional Google Workspace is unavailable: Firebase Email/Password with domain validation (only @university.edu emails accepted)
+• On first login: user completes a profile form - name, student ID, course, year, department
+• Role assignment: new users default to Student role; Admin manually upgrades to Coordinator or Admin via the Admin dashboard
+• Session persistence: user stays logged in until they manually log out (Firebase persistent session)
+• Protected routes: all pages except landing page require authentication
+
+Feature 2 - Event Discovery Dashboard (Student Home)
+• Default view: grid of event cards sorted by date ascending (nearest first)
+• Each event card displays: event title, date + time, venue, category badge, organizer name, RSVP count, and a single RSVP button
+• Filter bar: filter by Category (Technical, Cultural, Sports, Placement, Workshop, Other), by Date (This Week, This Month, All), by Organizer
+• Search bar: live search by event title and description (client-side, no API call needed for MVP)
+• Tab toggle: Upcoming Events (default) | Past Events (archived)
+• Past Events tab: read-only cards, RSVP button replaced with 'Ended' badge, still shows final attendance count
+• Empty state: if no events, show illustration + message 'No events yet. Check back soon!'
+• Loading state: skeleton card loaders (3x2 grid) while Firestore data fetches
+
+Feature 3 - Event Detail Page
+• Route: /events/:eventId
+• Displays: full event banner image (or placeholder), title, description (rich text), date/time, venue, Google Maps link, organizer name + avatar, category, total RSVP count
+• RSVP button: prominent 'RSVP Yes' CTA - toggles to 'Cancel RSVP' if already registered
+• RSVP confirmation: inline toast notification - 'You're registered for [Event Name]!'
+• Friends attending: shows avatar stack of followed users who have RSVPed (max 5 avatars + overflow count)
+• Share button: copies event URL to clipboard with toast 'Link copied!'
+
+Feature 4 - RSVP System
+• Type: Simple Yes/No RSVP (no seats, no ticketing, no waitlist in v1)
+• Data stored in Firestore: { eventId, userId, timestamp, status: 'going' | 'cancelled' }
+• Toggle behavior: clicking 'RSVP Yes' sets status to 'going'; clicking 'Cancel RSVP' sets status to 'cancelled'
+• RSVP count: real-time counter on event card and detail page using Firestore onSnapshot listener
+• My Events page: dedicated page listing all events the student has RSVPed 'going' to, sorted by date
+• No capacity limits in v1 - unlimited RSVPs per event
+
+Feature 5 - Friend / Follower Activity Feed
+• Follow system: students can follow other students by searching their name or student ID
+• Activity feed: dedicated 'Friends' tab showing recent RSVPs from followed users - '{Name} is going to [Event]' with timestamp
+• Feed updates: pull-to-refresh (manual refresh button in web); no real-time stream to keep Firestore reads low
+• Privacy: all activity visible to followers only; no private accounts in v1
+• Follow/unfollow: accessible from any user's profile page
+
+Feature 6 - In-App Notification System
+• Triggers: new event posted in a category the student has favorited, event they RSVPed to is updated (date/venue change), reminder 24 hours before an RSVPed event
+• Storage: notifications stored as Firestore documents per user { userId, message, eventId, read: false, timestamp }
+• Bell icon: in navbar with unread count badge (red dot with number)
+• Notification panel: slide-in panel listing all notifications, newest first; click marks as read and navigates to event
+• Mark all read: single button to clear all unread notifications
+• No email/SMS in v1 - in-app only
+
+Feature 7 - Event Creation & Management (Coordinator / Admin Dashboard)
+• Route: /dashboard - accessible only to Coordinator and Admin roles
+• Create Event form fields: Title (required, max 100 chars), Description (rich text, max 2000 chars), Category (dropdown: Technical / Cultural / Sports / Placement / Workshop / Other), Date & Time (date picker + time picker), Venue (text field + optional Google Maps URL), Banner Image (upload to Firebase Storage, max 2MB, JPG/PNG), Organizer Name (auto-filled from profile, editable)
+• Validation: all required fields must be filled before publish; date must be in the future
+• Edit Event: coordinators can edit their own events at any time; admins can edit any event
+• Delete Event: soft delete (event hidden from students, kept in DB for records); confirmation modal required
+• My Events table: shows all events created by the coordinator with columns - Title, Date, Category, RSVP Count, Status (Upcoming/Past/Deleted), Actions (Edit, Delete)
+• RSVP List: clicking RSVP Count opens a modal with a table of registered students - Name, Student ID, Department, Year, RSVP Time
+
+Feature 8 - Admin Dashboard
+• Route: /admin - accessible only to Admin role
+• Overview stats cards: Total Events, Total Students, Total RSVPs This Month, Most Popular Event
+• User Management table: list of all users with columns - Name, Email, Role, Department, Joined Date, Actions (Upgrade to Coordinator, Upgrade to Admin, Deactivate)
+• All Events table: same as coordinator view but across all events from all organizers
+• Platform analytics: bar chart of events per month, pie chart of events by category (using Recharts or Chart.js)
+
+?? 5. Screen Inventory
+
+RouteScreen NameAccess/Landing / Login PageAll (unauthenticated)/homeEvent Discovery DashboardStudent, Coordinator, Admin/events/:idEvent Detail PageStudent, Coordinator, Admin/my-eventsMy RSVPs PageStudent/friendsFriend Activity FeedStudent/notificationsNotifications PanelAll (authenticated)/profileUser Profile PageAll (authenticated)/profile/:userIdOther User's ProfileAll (authenticated)/dashboardCoordinator DashboardCoordinator, Admin/dashboard/createCreate Event FormCoordinator, Admin/dashboard/edit/:idEdit Event FormCoordinator, Admin/adminAdmin Overview + AnalyticsAdmin only/admin/usersUser ManagementAdmin only
+?? 6. Key User Flows
+
+Flow 1 - New Student Onboarding
+1. Student visits campusconnect.app (or Firebase Hosting URL)
+2. Clicks 'Login with University Account' - redirected to SSO or Firebase Auth email/password
+3. Only @university.edu emails accepted - others see error: 'Please use your university email'
+4. On first login: redirected to /onboarding - profile form (name, student ID, course, year, dept)
+5. Submits form - Firestore user document created with role: 'student'
+6. Redirected to /home - sees event discovery dashboard
+
+Flow 2 - Student Discovers & RSVPs to an Event
+7. Student opens /home - sees grid of upcoming event cards
+8. Filters by category 'Technical' - grid updates instantly (client-side filter)
+9. Clicks event card - navigates to /events/:id
+10. Reads event details - sees 12 friends are also attending
+11. Clicks 'RSVP Yes' button - button changes to 'Cancel RSVP' (green)
+12. Toast appears: 'You're registered for [Event Name]!'
+13. Firestore document created: { eventId, userId, status: 'going', timestamp }
+14. RSVP counter on card increments by 1 in real-time
+15. Student receives notification 24 hours before the event
+
+Flow 3 - Coordinator Creates an Event
+16. Coordinator navigates to /dashboard - sees their events table
+17. Clicks 'Create New Event' - navigates to /dashboard/create
+18. Fills in all required fields: title, description, category, date/time, venue
+19. Optionally uploads a banner image (Firebase Storage, max 2MB)
+20. Clicks 'Publish Event' - validation runs client-side
+21. On success: Firestore event document created, coordinator redirected to /dashboard
+22. New event appears on all students' /home feed immediately (Firestore real-time)
+23. Students who follow the coordinator or have favorited the category receive in-app notifications
+
+Flow 4 - Student Follows a Friend & Sees Their Activity
+24. Student navigates to /friends feed - sees activity from already-followed users
+25. Clicks 'Find Friends' - search modal opens
+26. Searches by name or student ID - results appear
+27. Clicks 'Follow' on a user - follow relationship written to Firestore
+28. Returns to /friends - that user's RSVPs now appear in the feed
+29. Feed entry shows: '[Name] is going to [Event Name] · 2 hours ago'
+30. Clicks the entry - navigates to /events/:id for that event
+
+Flow 5 - Admin Manages a User Role
+31. Admin navigates to /admin/users
+32. Searches for a student by name or email
+33. Clicks 'Upgrade to Coordinator' in the Actions column
+34. Confirmation modal: 'Grant coordinator access to [Name]?'
+35. Admin confirms - user's Firestore role field updated to 'coordinator'
+36. User's dashboard access (/dashboard) is now unlocked on their next page load
+
+?? 7. Success Metrics
+
+Launch Targets (First 30 Days)
+MetricTargetStudent Registrations100+ verified university students signed upEvents Published20+ events created by coordinators/adminsRSVP Actions200+ total RSVP 'going' actions across all eventsDaily Active Users30%+ of registered students visit within any 7-day windowRSVP Conversion Rate40%+ of students who view an event detail page RSVPFriend ConnectionsAverage student follows 3+ other studentsCoordinator Adoption80%+ of registered coordinators have created at least 1 eventNotification Read Rate50%+ of in-app notifications opened within 24 hours
+Technical Performance Targets
+• Page load time: < 2 seconds on a standard campus WiFi connection
+• Firebase Firestore reads: stay within Spark plan free tier (50,000 reads/day)
+• Zero critical authentication bugs reported in the first 2 weeks post-launch
+• Event creation success rate: > 95% (form submits without error)
+
+?? 8. Out of Scope (v1)
+
+FeatureReason / Scope DecisionMobile App (iOS / Android)Web only - no React Native or FlutterPaid TicketingNo Stripe, no payment gateway, no paid eventsMulti-Campus SupportSingle campus only - no campus switcherLive Streaming / Virtual EventsNo video integration, no Zoom linksEmail NotificationsIn-app only - no SendGrid, no SMTPSMS NotificationsNo Twilio or WhatsApp integrationEvent Comments / DiscussionNo comment threads on eventsPrivate / Invite-Only EventsAll events are visible to all studentsSeat Limits / Capacity ManagementNo max attendance, no waitlistCalendar Export (iCal / Google Cal)No .ics download or calendar syncAdvanced AnalyticsBasic stats only - no heatmaps or cohort analysisDark ModeLight mode only in v1Recurring EventsEach event is a one-time entry
+?? 9. Development Phases
+
+Phase 1 - Foundation (Week 1-2)
+• Firebase project setup (Auth, Firestore, Storage, Hosting)
+• React app scaffold with React Router v6
+• University SSO / email auth with domain validation
+• Firestore data models: users, events, rsvps, notifications, follows
+• Landing page + Onboarding profile form
+• Protected route wrapper component
+
+Phase 2 - Core Student Experience (Week 3-4)
+• Event Discovery Dashboard (/home) with filter + search
+• Event Detail Page (/events/:id)
+• RSVP toggle (yes/cancel) with real-time count
+• My Events page (/my-events)
+• Past Events archive tab
+
+Phase 3 - Social & Notifications (Week 5-6)
+• Follow/unfollow system
+• Friend activity feed (/friends)
+• In-app notification system (bell icon, panel, badge count)
+• User profile pages (/profile, /profile/:userId)
+
+Phase 4 - Coordinator & Admin Tools (Week 7-8)
+• Coordinator dashboard (/dashboard) with event table
+• Create / Edit event forms with image upload
+• RSVP list modal for each event
+• Admin dashboard (/admin) with stats cards
+• User management table with role upgrade
+• Basic analytics charts (events per month, category breakdown)
+
+Phase 5 - Polish & Launch (Week 9-10)
+• Responsive design audit (mobile browser compatibility)
+• Empty states and loading skeletons on all pages
+• Error boundary components and fallback UI
+• Firebase Security Rules audit and hardening
+• Performance audit - reduce unnecessary Firestore reads
+• Deploy to Firebase Hosting - share beta link with test users
+
+?? 10. Privacy & Safety
+
+Authentication & Access Control
+• Only verified university email addresses can create accounts - enforced at Firebase Auth level
+• Firebase Security Rules: users can only read/write their own Firestore documents; event creation restricted to coordinator/admin role
+• Admin role changes only possible by existing admins - no self-promotion allowed
+• Deactivated users cannot log in - Firebase Auth disabled flag
+
+Data Privacy
+• Student ID visible only to admins and to themselves - not shown on public profile or activity feed
+• Activity feed (who RSVPed to what) only visible to approved followers - not public
+• No third-party analytics SDKs (no Google Analytics, no Mixpanel) in v1 - zero external data sharing
+• All data stored in Firestore within the Firebase project - no external databases
+
+Content Safety
+• Event descriptions limited to 2000 characters - reduces spam/abuse surface
+• Banner images limited to 2MB JPG/PNG - no executable files accepted
+• Admins can delete any event immediately - clear moderation path
+• Coordinators cannot see other coordinators' RSVP lists - data isolation
+
+? 11. Definition of Done
+
+A feature is considered 'done' when ALL of the following are true:
+
+• All user flows described in Section 6 work end-to-end without errors
+• Form validation works for all required fields with clear error messages
+• Loading states shown during all async Firestore operations
+• Empty states shown when data collections are empty
+• Firebase Security Rules prevent unauthorized reads/writes (tested manually)
+• Responsive layout works at 375px (mobile), 768px (tablet), and 1280px (desktop) widths
+• No console errors in production build
+• Deployed to Firebase Hosting and accessible via public URL
+• At least 3 test users (1 student, 1 coordinator, 1 admin) have completed all their respective flows
+
+?? 12. Design System
+
+Visual Philosophy
+Clean and minimal - Notion/Linear inspired. No gradients, no heavy shadows, no decorative elements. Every UI element earns its space. White backgrounds, subtle borders, generous whitespace. The platform should feel calm and institutional - not loud or playful.
+
+Color Palette
+Color NameHex + UsagePrimary Blue#1A56DB - CTAs, links, active states, heading underlinesAccent Blue#3B82F6 - Hover states, badges, tagsLight Blue#EBF2FF - Section backgrounds, info boxes, card hover tintsDark / Text#111827 - All body text, headingsGray / Secondary#6B7280 - Subtext, placeholders, metadataBorder Gray#E5E7EB - All card borders, dividers, table bordersBackground White#FFFFFF - Page backgrounds, card fillsSoft Gray BG#F9FAFB - Alternate table rows, input backgroundsSuccess Green#10B981 - RSVP confirmed state, success toastsError Red#EF4444 - Validation errors, delete confirmations
+Typography
+ElementSpecFont FamilyInter (Google Fonts) - clean, modern, highly legible on screensPage Title (H1)24px, Bold, #111827Section Heading (H2)20px, Semi-Bold, #111827Card Title16px, Medium, #111827Body Text14px, Regular, #111827Small / Metadata12px, Regular, #6B7280Button Label14px, Medium, #FFFFFF (on blue) or #1A56DB (on white)Line Height1.6 for body text, 1.3 for headings
+Component Specs
+• Primary Button: background #1A56DB, text white, 8px border radius, 12px 24px padding, hover darken to #1447B5
+• Secondary Button: border 1.5px solid #1A56DB, text #1A56DB, transparent background, same border radius
+• Event Card: white background, 1px solid #E5E7EB border, 12px border radius, 16px padding, subtle box-shadow on hover (0 4px 12px rgba(0,0,0,0.06))
+• Input Field: 1px solid #E5E7EB border, 8px border radius, 12px padding, focus ring 2px solid #1A56DB
+• Badge / Category Tag: 6px border radius, 4px 10px padding, Light Blue background, Primary Blue text, 12px font
+• Navigation Bar: white background, bottom border 1px #E5E7EB, 64px height, sticky top
+• Toast Notification: bottom-right corner, white card with left border 4px solid (green for success, red for error), 4px border radius
+
+Firestore Data Model (Quick Reference)
+CollectionDocument IDKey FieldsusersuserId (doc ID)name, email, studentId, course, year, dept, role, avatar, createdAteventseventId (doc ID)title, description, category, date, time, venue, mapsUrl, banner, organizerId, organizerName, status, createdAtrsvpsuserId_eventId (doc ID)userId, eventId, status ('going'|'cancelled'), timestampnotificationsnotifId (doc ID)userId, message, eventId, read, timestampfollowsfollowerId_followeeId (doc ID)followerId, followeeId, timestamp
+CampusConnect PRD v1.0  -  Ready to Build
+Generated by Claude  |  Anthropic  |  2024
